@@ -681,7 +681,21 @@ fn find_most_efficient_config(
 }
 
 pub fn gt_tdim(x: TDim, min_val: i64) -> bool {
-    TDim::Val(min_val).mini(x).as_i64().is_some_and(|v| v == min_val)
+    if TDim::Val(min_val).mini(x.clone()).as_i64().is_some_and(|v| v == min_val) {
+        return true;
+    }
+    // Symbolic: lower-bound by evaluating with every free symbol set
+    // to 1. If even that lower bound reaches min_val (because of a
+    // concrete factor like the channel count in a typical conv), the
+    // SIMD path is safe to pick. This unlocks OptBinByScalar /
+    // OptBinUnicast for symbolic-shape models (e.g. ONNX exports with
+    // dynamic batch + length axes), which otherwise always fall back
+    // to scalar generic eval.
+    let mut values = SymbolValues::default();
+    for sym in x.symbols() {
+        values.set(&sym, 1);
+    }
+    x.eval(&values).as_i64().is_some_and(|v| v >= min_val)
 }
 
 #[derive(Clone)]
