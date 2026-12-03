@@ -40,7 +40,9 @@ fn preferred(
             arm64simd_mmm_f32_64x1_gen.name.as_str()
         }),
         (crate::DatumType::F32, _) => {
-            let big_enough = query.m.is_some_and(|m| m >= 32) && query.n.is_some_and(|n| n >= 32);
+            // An unknown n (a symbolic length) is not evidence of a small one: treating it as
+            // small sends large convolutions over symbolic sequences to the NEON 8x8.
+            let big_enough = query.m.is_some_and(|m| m >= 32) && query.n.is_none_or(|n| n >= 32);
             Some(if big_enough {
                 apple_amx_mmm_f32_32x32.name.as_str()
             } else {
