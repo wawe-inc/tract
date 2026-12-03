@@ -357,11 +357,10 @@ impl TypedOp for TypedBinOp {
                     if diff.prove_strict_negative() {
                         return true;
                     }
-                    // Symbolic case: lower-bound by setting every free
-                    // symbol to its minimum (1 — shape dims can never
-                    // be 0 in a live model). If the lower bound is
-                    // already strict-negative, we know swap is right
-                    // for any realised shape.
+                    // Symbolic case, a heuristic rather than a bound:
+                    // evaluate with every free symbol at 1. A wrong guess
+                    // only costs speed, since the picked kernels check
+                    // their input shapes and fall back to generic eval.
                     let mut values = SymbolValues::default();
                     for sym in diff.symbols() {
                         values.set(&sym, 1);
@@ -698,13 +697,11 @@ pub fn gt_tdim(x: TDim, min_val: i64) -> bool {
     if TDim::Val(min_val).mini(x.clone()).as_i64().is_some_and(|v| v == min_val) {
         return true;
     }
-    // Symbolic: lower-bound by evaluating with every free symbol set
-    // to 1. If even that lower bound reaches min_val (because of a
-    // concrete factor like the channel count in a typical conv), the
-    // SIMD path is safe to pick. This unlocks OptBinByScalar /
-    // OptBinUnicast for symbolic-shape models (e.g. ONNX exports with
-    // dynamic batch + length axes), which otherwise always fall back
-    // to scalar generic eval.
+    // Symbolic, a heuristic rather than a bound: evaluate with every free
+    // symbol at 1, so a concrete factor such as a conv's channel count can
+    // still reach min_val. This lets OptBinByScalar / OptBinUnicast apply
+    // to symbolic-shape models (e.g. ONNX exports with dynamic batch and
+    // length axes); a wrong guess only picks a slower kernel.
     let mut values = SymbolValues::default();
     for sym in x.symbols() {
         values.set(&sym, 1);
